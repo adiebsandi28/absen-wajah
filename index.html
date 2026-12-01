@@ -66,7 +66,7 @@
     <div class="top-controls">
       <button class="btn btn-late" onclick="openLateModal()">📋 DATA TERLAMBAT</button>
       <button class="btn btn-hero" onclick="openHeroModal()">🏆 TOP 5 AWAL</button>
-      <button class="btn btn-reload" onclick="muatUlangDatabaseWajah()">🔄 MUAT ULANG FOTO</button>
+      <button class="btn btn-reload" onclick="muatUlangDatabaseWajah(true)">🔄 MUAT ULANG FOTO</button>
     </div>
     <button class="btn btn-fullscreen" onclick="toggleFullScreen()">⛶ LAYAR PENUH</button>
 
@@ -112,6 +112,7 @@
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbzAP01ilSTEYRT5WNFbP7D4YSnnLY12iSRWCFIvsWur-UqeKPiCFLWuIGiRTw3c84Iv/exec';
     const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+    const CACHE_KEY = 'sman8_face_cache_v1';
     const video = document.getElementById('video');
     const aiStatus = document.getElementById('ai-status');
     const inputKartu = document.getElementById('idKartu');
@@ -153,6 +154,34 @@
       }
     });
 
+    function bacaCacheWajah() {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return {};
+        return JSON.parse(raw) || {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function simpanCacheWajah(objMap) {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(objMap));
+      } catch (e) {
+        console.warn('Cache lokal penuh, tetap lanjut dengan data di memori:', e);
+      }
+    }
+
+    function bangunLabeledDescriptors(mapDescriptor) {
+      const hasil = [];
+      for (const [id, arr] of Object.entries(mapDescriptor)) {
+        if (Array.isArray(arr) && arr.length > 0) {
+          hasil.push(new faceapi.LabeledFaceDescriptors(id, [new Float32Array(arr)]));
+        }
+      }
+      return hasil;
+    }
+
     async function ambilGambarDariJalurTersedia(id, versi) {
       const kandidatUrl = [
         `./${id}.jpg?v=${versi}`,
@@ -164,28 +193,24 @@
       for (const url of kandidatUrl) {
         try {
           return await faceapi.fetchImage(url);
-        } catch (_) {
-          // Coba kandidat jalur berikutnya
-        }
+        } catch (_) {}
       }
       return null;
     }
 
-    async function loadFotoOtomatis(daftarId) {
-      const hasil = [];
+    async function scanFotoBaru(daftarId, cacheLama) {
+      const cacheBaru = { ...cacheLama };
       const versi = Date.now();
 
       for (let i = 0; i < daftarId.length; i++) {
         const id = String(daftarId[i] || '').trim();
         if (!id) continue;
+        if (cacheBaru[id]) continue;
 
-        aiStatus.innerText = `⏳ Mempelajari wajah (${i + 1}/${daftarId.length}) - ID ${id}...`;
+        aiStatus.innerText = `⏳ Memindai wajah baru (${i + 1}/${daftarId.length}) - ID ${id}...`;
         try {
           const img = await ambilGambarDariJalurTersedia(id, versi);
-          if (!img) {
-            console.warn(`File foto untuk ID ${id} tidak ditemukan di root maupun folder Foto.`);
-            continue;
-          }
+          if (!img) continue;
 
           const det = await faceapi
             .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 }))
@@ -193,26 +218,39 @@
             .withFaceDescriptor();
 
           if (det) {
-            hasil.push(new faceapi.LabeledFaceDescriptors(id, [det.descriptor]));
-          } else {
-            console.warn(`Wajah tidak terdeteksi di foto ID ${id}`);
+            cacheBaru[id] = Array.from(det.descriptor);
           }
         } catch (e) {
           console.warn(`Gagal memproses foto ID ${id}:`, e);
         }
       }
-      return hasil;
+
+      simpanCacheWajah(cacheBaru);
+      return cacheBaru;
     }
 
-    async function muatUlangDatabaseWajah() {
+    async function muatUlangDatabaseWajah(paksaScanUlang = false) {
       if (!modelSiap) return;
       try {
         aiStatus.style.color = '#94a3b8';
+        let cacheMap = paksaScanUlang ? {} : bacaCacheWajah();
+
+        if (!paksaScanUlang && Object.keys(cacheMap).length > 0) {
+          const labeledDariCache = bangunLabeledDescriptors(cacheMap);
+          jumlahWajahAktif = labeledDariCache.length;
+          faceMatcherAktif = new faceapi.FaceMatcher(labeledDariCache, 0.58);
+          aiStatus.innerText = `✅ Siap Instan (${jumlahWajahAktif} Wajah Tersimpan) | Hadapkan Wajah / Scan Kartu`;
+          aiStatus.style.color = '#4ade80';
+          aktifkanLoopDeteksi();
+          return;
+        }
+
         aiStatus.innerText = '⏳ Mengambil daftar ID dari Google Sheets...';
         const resIds = await fetch(`${API_URL}?action=list&t=${Date.now()}`);
         const daftarId = await resIds.json();
 
-        const labeledDescriptors = await loadFotoOtomatis(daftarId);
+        cacheMap = await scanFotoBaru(daftarId, cacheMap);
+        const labeledDescriptors = bangunLabeledDescriptors(cacheMap);
         jumlahWajahAktif = labeledDescriptors.length;
 
         if (jumlahWajahAktif === 0) {
@@ -225,24 +263,26 @@
         faceMatcherAktif = new faceapi.FaceMatcher(labeledDescriptors, 0.58);
         aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
         aiStatus.style.color = '#4ade80';
-
-        if (!loopDeteksiDimulai) {
-          loopDeteksiDimulai = true;
-          setInterval(async () => {
-            if (sedangMemproses || !faceMatcherAktif || video.paused || video.ended) return;
-            const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
-            if (deteksi) {
-              const cocok = faceMatcherAktif.findBestMatch(deteksi.descriptor);
-              if (cocok.label !== 'unknown') {
-                prosesMasuk(cocok.label, 'Wajah');
-              }
-            }
-          }, 800);
-        }
+        aktifkanLoopDeteksi();
       } catch (err) {
         aiStatus.innerText = '⚠️ Gagal sinkron Sheets: ' + err.message;
         aiStatus.style.color = '#fde047';
       }
+    }
+
+    function aktifkanLoopDeteksi() {
+      if (loopDeteksiDimulai) return;
+      loopDeteksiDimulai = true;
+      setInterval(async () => {
+        if (sedangMemproses || !faceMatcherAktif || video.paused || video.ended) return;
+        const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+        if (deteksi) {
+          const cocok = faceMatcherAktif.findBestMatch(deteksi.descriptor);
+          if (cocok.label !== 'unknown') {
+            prosesMasuk(cocok.label, 'Wajah');
+          }
+        }
+      }, 800);
     }
 
     async function mulaiSistemWajah() {
@@ -264,7 +304,7 @@
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
         modelSiap = true;
-        await muatUlangDatabaseWajah();
+        await muatUlangDatabaseWajah(false);
       } catch (err) {
         aiStatus.innerText = '⚠️ Gagal memuat model AI: ' + err.message;
         aiStatus.style.color = '#fde047';
