@@ -207,25 +207,30 @@
       }
     }
 
-    // Otomatis cek setiap ID di folder Foto (jika belum ada fotonya, dilewati tanpa error)
+    // Muat foto satu per satu secara berurutan agar browser tidak berat
     async function loadFotoOtomatis(daftarId) {
-      const hasil = await Promise.all(
-        daftarId.map(async (id) => {
-          try {
-            const cekFile = await fetch(`./Foto/${id}.jpg`);
-            if (!cekFile.ok) return null;
+      const hasil = [];
+      for (let i = 0; i < daftarId.length; i++) {
+        const id = daftarId[i];
+        aiStatus.innerText = `⏳ Mempelajari wajah (${i + 1}/${daftarId.length}) - ID ${id}...`;
+        try {
+          const urlFoto = `./Foto/${id}.jpg?v=${Date.now()}`;
+          const img = await faceapi.fetchImage(urlFoto);
+          const det = await faceapi
+            .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
 
-            const img = await faceapi.fetchImage(`./Foto/${id}.jpg`);
-            const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
-            if (!det) return null;
-
-            return new faceapi.LabeledFaceDescriptors(id, [det.descriptor]);
-          } catch (e) {
-            return null;
+          if (det) {
+            hasil.push(new faceapi.LabeledFaceDescriptors(id, [det.descriptor]));
+          } else {
+            console.warn(`Wajah tidak terdeteksi di foto ${id}.jpg`);
           }
-        })
-      );
-      return hasil.filter(item => item !== null);
+        } catch (e) {
+          console.warn(`Gagal memuat ./Foto/${id}.jpg:`, e);
+        }
+      }
+      return hasil;
     }
 
     // PENGATUR ANTI-BENTROK (DIPAKAI BERSAMA OLEH WAJAH & KARTU)
