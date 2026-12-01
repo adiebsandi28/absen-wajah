@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Kehadiran Wajah - SMAN 8 Samarinda</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800;900&display=swap" rel="stylesheet">
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <style>
+    :root { --primary: #fbbf24; --success: #22c55e; --error: #ef4444; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; font-family: 'Poppins', sans-serif; overflow: hidden; background: radial-gradient(circle at top, #1e3a8a 0%, #0f172a 80%, #020617 100%); color: white; display: flex; justify-content: center; align-items: center; }
+    .glow-1 { position: absolute; top: -15%; left: -10%; width: 50vw; height: 50vw; background: radial-gradient(circle, rgba(37,99,235,0.15) 0%, transparent 70%); border-radius: 50%; z-index: 0; }
+    .glow-2 { position: absolute; bottom: -20%; right: -10%; width: 60vw; height: 60vw; background: radial-gradient(circle, rgba(251,191,36,0.1) 0%, transparent 70%); border-radius: 50%; z-index: 0; }
+
+    .glass-container { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 95vw; height: 95vh; max-width: 1200px; padding: 25px; box-sizing: border-box; }
+    .top-controls { position: absolute; top: 15px; left: 15px; display: flex; gap: 10px; z-index: 5; }
+    .btn { backdrop-filter: blur(10px); padding: 10px 18px; border-radius: 12px; cursor: pointer; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 13px; transition: all 0.3s; }
+    .btn-late { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; }
+    .btn-late:hover { background: #ef4444; color: white; }
+    .btn-hero { background: rgba(251,191,36,0.15); border: 1px solid rgba(251,191,36,0.3); color: #fde047; }
+    .btn-hero:hover { background: #fbbf24; color: #0f172a; }
+    .btn-fullscreen { position: absolute; top: 15px; right: 15px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; z-index: 5; }
+    .btn-fullscreen:hover { background: var(--primary); color: #0f172a; }
+
+    .header { text-align: center; margin-top: 25px; margin-bottom: 15px; }
+    .logo { width: 85px; height: auto; filter: drop-shadow(0 8px 12px rgba(0,0,0,0.5)); }
+    .school-name { font-size: 28px; font-weight: 900; margin: 5px 0 0; letter-spacing: 2px; background: linear-gradient(to right, #fff, #cbd5e1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .clock-bar { display: inline-flex; align-items: center; gap: 15px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); padding: 8px 25px; border-radius: 50px; margin-top: 8px; }
+    #time { font-size: 24px; font-weight: 800; color: var(--primary); font-family: 'Courier New', monospace; letter-spacing: 2px; }
+    #date { font-size: 13px; color: #cbd5e1; font-weight: 600; }
+
+    .camera-wrapper { position: relative; width: 460px; max-width: 90vw; height: 340px; border-radius: 24px; overflow: hidden; border: 3px solid rgba(251,191,36,0.6); box-shadow: 0 20px 50px rgba(0,0,0,0.5); background: #020617; display: flex; justify-content: center; align-items: center; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+    #ai-status { margin-top: 12px; font-size: 14px; font-weight: 600; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 8px 20px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.1); }
+
+    #status { width: 70%; max-width: 750px; min-height: 125px; border-radius: 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 18px; box-sizing: border-box; opacity: 0; transform: translateY(40px) scale(0.9); transition: all 0.45s cubic-bezier(0.175,0.885,0.32,1.275); position: fixed; bottom: 60px; pointer-events: none; z-index: 20; }
+    #status.show { opacity: 1; transform: translateY(0) scale(1); }
+    .success-masuk { background: linear-gradient(135deg, rgba(22,163,74,0.92), rgba(21,128,61,0.98)); border: 2px solid #4ade80; box-shadow: 0 20px 50px rgba(22,163,74,0.45); }
+    .success-terlambat { background: linear-gradient(135deg, rgba(234,88,12,0.92), rgba(194,65,12,0.98)); border: 2px solid #fdba74; box-shadow: 0 20px 50px rgba(234,88,12,0.45); }
+    .warning { background: linear-gradient(135deg, rgba(234,179,8,0.92), rgba(202,138,4,0.98)); border: 2px solid #fde047; }
+    .error { background: linear-gradient(135deg, rgba(220,38,38,0.92), rgba(185,28,28,0.98)); border: 2px solid #fca5a5; }
+    .label { font-size: 16px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+    .nama { font-size: 36px; font-weight: 900; line-height: 1.15; margin: 5px 0; }
+    .kelas { background: rgba(0,0,0,0.3); padding: 4px 20px; border-radius: 30px; font-size: 18px; font-weight: 800; color: var(--primary); }
+
+    .footer { position: absolute; bottom: 12px; width: 100%; text-align: center; font-size: 12px; color: rgba(255,255,255,0.4); }
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.75); backdrop-filter: blur(10px); display: flex; justify-content: center; align-items: center; z-index: 100; opacity: 0; pointer-events: none; transition: all 0.3s; }
+    .modal-overlay.active { opacity: 1; pointer-events: auto; }
+    .modal-content { background: rgba(15,23,42,0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 24px; padding: 28px; width: 90%; max-width: 600px; max-height: 80vh; display: flex; flex-direction: column; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 12px; }
+    .btn-close { background: none; border: none; color: #94a3b8; font-size: 30px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="glow-1"></div>
+  <div class="glow-2"></div>
+
+  <div class="glass-container">
+    <div class="top-controls">
+      <button class="btn btn-late" onclick="openLateModal()">📋 DATA TERLAMBAT</button>
+      <button class="btn btn-hero" onclick="openHeroModal()">🏆 TOP 5 AWAL</button>
+    </div>
+    <button class="btn btn-fullscreen" onclick="toggleFullScreen()">⛶ LAYAR PENUH</button>
+
+    <div class="header">
+      <img src="https://drive.google.com/thumbnail?id=1dt3pratoii18xe-3Adb8FFFSWU_94Mk3&sz=w400" alt="Logo SMAN 8" class="logo">
+      <h1 class="school-name">SMA NEGERI 8 SAMARINDA</h1>
+      <div class="clock-bar">
+        <span id="time">00:00:00</span>
+        <span id="date">Memuat tanggal...</span>
+      </div>
+    </div>
+
+    <div class="camera-wrapper">
+      <video id="video" autoplay muted playsinline></video>
+    </div>
+    <div id="ai-status">⏳ Memuat sistem pengenal wajah...</div>
+  </div>
+
+  <div id="status"></div>
+  <div class="footer">Sistem Informasi Kehadiran Cerdas &copy; 2026 | Adieb Sandi Bestari, S.Pd., Gr.</div>
+
+  <div class="modal-overlay" id="lateModal">
+    <div class="modal-content">
+      <div class="modal-header"><h2 style="margin:0;color:#fca5a5;">📋 Laporan Terlambat Hari Ini</h2><button class="btn-close" onclick="closeModal('lateModal')">&times;</button></div>
+      <div id="lateContent" style="overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="heroModal">
+    <div class="modal-content">
+      <div class="modal-header"><h2 style="margin:0;color:#fde047;">🏆 Top 5 Pahlawan Pagi</h2><button class="btn-close" onclick="closeModal('heroModal')">&times;</button></div>
+      <div id="heroContent" style="overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <audio id="soundSuccess" src="https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3" preload="auto"></audio>
+  <audio id="soundError" src="https://assets.mixkit.co/active_storage/sfx/2954/2954-preview.mp3" preload="auto"></audio>
+
+  <script>
+    // 1. LINK APPS SCRIPT BAPAK (SUDAH TERPASANG)
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzAP01ilSTEYRT5WNFbP7D4YSnnLY12iSRWCFIvsWur-UqeKPiCFLWuIGiRTw3c84Iv/exec';
+
+    // 2. DAFTAR ID FOTO DI DALAM FOLDER "foto" (SESUAIKAN DENGAN FOTO YANG DIUPLOAD)
+    const DAFTAR_WAJAH = ['OSIS001', 'OSIS002'];
+
+    const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+    const video = document.getElementById('video');
+    const aiStatus = document.getElementById('ai-status');
+    let sedangMemproses = false;
+    let terakhirScan = {};
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('date').innerText = now.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
+      document.getElementById('time').innerText = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+    setInterval(updateClock, 1000); updateClock();
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen();
+    }
+
+    async function mulaiSistemWajah() {
+      try {
+        aiStatus.innerText = '⏳ Memuat otak AI wajah (tunggu sebentar)...';
+        await Promise.all([
+          faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+
+        aiStatus.innerText = '⏳ Mempelajari foto wajah siswa...';
+        const labeledDescriptors = await loadFotoWajah();
+        const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
+
+        aiStatus.innerText = '📷 Menyalakan kamera laptop...';
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+
+        video.addEventListener('play', () => {
+          aiStatus.innerText = '✅ Kamera Siap! Silakan hadapkan wajah ke kamera.';
+          aiStatus.style.color = '#4ade80';
+
+          setInterval(async () => {
+            if (sedangMemproses) return;
+            const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+            if (deteksi) {
+              const cocok = faceMatcher.findBestMatch(deteksi.descriptor);
+              if (cocok.label !== 'unknown') {
+                const id = cocok.label;
+                const sekarang = Date.now();
+                // Jeda 10 detik untuk wajah yang sama agar tidak spam
+                if (terakhirScan[id] && (sekarang - terakhirScan[id] < 10000)) return;
+                terakhirScan[id] = sekarang;
+                kirimAbsen(id);
+              }
+            }
+          }, 800);
+        });
+      } catch (err) {
+        aiStatus.innerText = '❌ Error: ' + err.message;
+        aiStatus.style.color = '#fca5a5';
+      }
+    }
+
+    async function loadFotoWajah() {
+      return Promise.all(
+        DAFTAR_WAJAH.map(async (id) => {
+          const img = await faceapi.fetchImage(`./foto/${id}.jpg`);
+          const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
+          if (!det) throw new Error(`Wajah tidak terbaca pada foto ${id}.jpg`);
+          return new faceapi.LabeledFaceDescriptors(id, [det.descriptor]);
+        })
+      );
+    }
+
+    async function kirimAbsen(id) {
+      sedangMemproses = true;
+      aiStatus.innerText = `⏳ Wajah dikenali (${id}), mencatat kehadiran...`;
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ id: id })
+        });
+        const hasil = await res.json();
+        tampilkanHasil(hasil);
+      } catch (err) {
+        tampilkanHasil({ status: 'error', pesan: 'Gagal terhubung ke server sekolah.' });
+      }
+      setTimeout(() => {
+        sedangMemproses = false;
+        aiStatus.innerText = '✅ Kamera Siap! Silakan hadapkan wajah ke kamera.';
+      }, 3500);
+    }
+
+    function tampilkanHasil(hasil) {
+      const div = document.getElementById('status');
+      const sOk = document.getElementById('soundSuccess');
+      const sErr = document.getElementById('soundError');
+
+      if (hasil.status === 'success') {
+        sOk.play();
+        div.innerHTML = `<div class="label">✔ AKSES DITERIMA</div><div class="nama">${hasil.nama}</div><div class="kelas">KELAS ${hasil.kelas}</div>`;
+        div.className = 'show success-masuk';
+      } else if (hasil.status === 'late') {
+        sErr.play();
+        div.innerHTML = `<div class="label">⏰ HADIR (TERLAMBAT)</div><div class="nama">${hasil.nama}</div><div class="kelas">Pukul ${hasil.waktu} WITA</div>`;
+        div.className = 'show success-terlambat';
+      } else if (hasil.status === 'warning') {
+        sErr.play();
+        div.innerHTML = `<div class="label">⚠️ PERHATIAN</div><div style="font-size:20px;font-weight:600;">${hasil.pesan}</div>`;
+        div.className = 'show warning';
+      } else {
+        sErr.play();
+        div.innerHTML = `<div class="label">❌ GAGAL</div><div style="font-size:20px;font-weight:600;">${hasil.pesan}</div>`;
+        div.className = 'show error';
+      }
+      setTimeout(() => { div.className = ''; }, 4000);
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    async function openLateModal() {
+      document.getElementById('lateModal').classList.add('active');
+      document.getElementById('lateContent').innerHTML = '<p style="text-align:center;color:#94a3b8;">Memuat data... ⏳</p>';
+      const res = await fetch(`${API_URL}?action=late`);
+      const data = await res.json();
+      let html = `<p style="text-align:center;font-weight:700;">Total Terlambat: <span style="color:#ef4444;font-size:24px;">${data.length} Siswa</span></p>`;
+      if (data.length === 0) html += `<p style="text-align:center;color:#4ade80;font-weight:700;">Belum ada yang terlambat hari ini! 🎉</p>`;
+      else data.forEach(i => { html += `<div style="background:rgba(255,255,255,0.05);padding:12px 16px;border-radius:10px;margin-bottom:8px;display:flex;justify-content:space-between;border-left:4px solid #ef4444;"><div><b>${i.nama}</b><br><small style="color:#94a3b8;">${i.kelas}</small></div><b style="color:#fca5a5;">${i.waktu}</b></div>`; });
+      document.getElementById('lateContent').innerHTML = html;
+    }
+
+    async function openHeroModal() {
+      document.getElementById('heroModal').classList.add('active');
+      document.getElementById('heroContent').innerHTML = '<p style="text-align:center;color:#94a3b8;">Memuat data... ⏳</p>';
+      const res = await fetch(`${API_URL}?action=hero`);
+      const data = await res.json();
+      const quotes = [
+        '"Disiplin adalah jembatan antara tujuan dan pencapaian."',
+        '"Siapa yang menguasai paginya, dialah yang menguasai masa depannya."',
+        '"Datang lebih awal membuktikan kamu menghargai waktu dan dirimu sendiri."'
+      ];
+      let html = `<p style="text-align:center;font-style:italic;color:#cbd5e1;font-size:14px;">${quotes[Math.floor(Math.random()*quotes.length)]}</p>`;
+      if (data.length === 0) html += `<p style="text-align:center;color:#fbbf24;font-weight:700;">Belum ada yang hadir pagi ini. 🌅</p>`;
+      else data.forEach((i, idx) => {
+        const m = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '🏅';
+        html += `<div style="background:rgba(251,191,36,0.1);padding:12px 16px;border-radius:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;border-left:4px solid #fbbf24;"><div>${m} <b>${i.nama}</b> <small style="color:#cbd5e1;">(${i.kelas})</small></div><b style="color:#fde047;">${i.waktu}</b></div>`;
+      });
+      document.getElementById('heroContent').innerHTML = html;
+    }
+
+    window.addEventListener('load', mulaiSistemWajah);
+  </script>
+</body>
+</html>
