@@ -109,12 +109,7 @@
   <audio id="soundError" src="https://assets.mixkit.co/active_storage/sfx/2954/2954-preview.mp3" preload="auto"></audio>
 
   <script>
-    // 1. LINK APPS SCRIPT
     const API_URL = 'https://script.google.com/macros/s/AKfycbzAP01ilSTEYRT5WNFbP7D4YSnnLY12iSRWCFIvsWur-UqeKPiCFLWuIGiRTw3c84Iv/exec';
-
-    // 2. DAFTAR ID FOTO DI FOLDER "Foto" (SESUAIKAN DENGAN FOTO YANG ADA DI GITHUB)
-    const DAFTAR_WAJAH = ['OSIS041','OSIS042'];
-
     const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
     const video = document.getElementById('video');
     const aiStatus = document.getElementById('ai-status');
@@ -122,6 +117,7 @@
 
     let sedangMemproses = false;
     let terakhirScan = {};
+    let jumlahWajahAktif = 0;
 
     function updateClock() {
       const now = new Date();
@@ -157,6 +153,18 @@
 
     // PINTU 2: INPUT DARI KAMERA WAJAH
     async function mulaiSistemWajah() {
+      // 1. Nyalakan kamera terlebih dahulu agar tidak terblokir error jaringan
+      try {
+        aiStatus.innerText = '📷 Menyalakan kamera laptop...';
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+      } catch (err) {
+        aiStatus.innerText = '❌ Izin kamera ditolak browser: ' + err.message;
+        aiStatus.style.color = '#fca5a5';
+        return;
+      }
+
+      // 2. Muat AI dan sinkronkan daftar siswa dari Google Sheets
       try {
         aiStatus.innerText = '⏳ Memuat otak AI wajah...';
         await Promise.all([
@@ -165,44 +173,59 @@
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
 
-        aiStatus.innerText = '⏳ Mempelajari foto wajah siswa...';
-        const labeledDescriptors = await loadFotoWajah();
+        aiStatus.innerText = '⏳ Mengambil daftar ID dari Google Sheets...';
+        const resIds = await fetch(`${API_URL}?action=list`);
+        const daftarId = await resIds.json();
+
+        aiStatus.innerText = '⏳ Menyinkronkan foto di folder Foto...';
+        const labeledDescriptors = await loadFotoOtomatis(daftarId);
+        jumlahWajahAktif = labeledDescriptors.length;
+
+        if (jumlahWajahAktif === 0) {
+          aiStatus.innerText = '⚠️ Foto wajah belum terbaca (cek nama ID.jpg di folder Foto)';
+          aiStatus.style.color = '#fde047';
+          return;
+        }
+
         const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
+        aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
+        aiStatus.style.color = '#4ade80';
 
-        aiStatus.innerText = '📷 Menyalakan kamera laptop...';
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        video.srcObject = stream;
-
-        video.addEventListener('play', () => {
-          aiStatus.innerText = '✅ Mode Hybrid Aktif: Hadapkan Wajah atau Scan Kartu';
-          aiStatus.style.color = '#4ade80';
-
-          setInterval(async () => {
-            if (sedangMemproses) return;
-            const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
-            if (deteksi) {
-              const cocok = faceMatcher.findBestMatch(deteksi.descriptor);
-              if (cocok.label !== 'unknown') {
-                prosesMasuk(cocok.label, 'Wajah');
-              }
+        setInterval(async () => {
+          if (sedangMemproses || video.paused || video.ended) return;
+          const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+          if (deteksi) {
+            const cocok = faceMatcher.findBestMatch(deteksi.descriptor);
+            if (cocok.label !== 'unknown') {
+              prosesMasuk(cocok.label, 'Wajah');
             }
-          }, 800);
-        });
+          }
+        }, 800);
       } catch (err) {
-        aiStatus.innerText = '⚠️ Kamera nonaktif (Mode Scan Kartu tetap bisa dipakai)';
+        aiStatus.innerText = '⚠️ Gagal sinkron Sheets (pastikan Kode.gs sudah Deploy Versi Baru): ' + err.message;
         aiStatus.style.color = '#fde047';
       }
     }
 
-    async function loadFotoWajah() {
-      return Promise.all(
-        DAFTAR_WAJAH.map(async (id) => {
-          const img = await faceapi.fetchImage(`./Foto/${id}.jpg`);
-          const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
-          if (!det) throw new Error(`Wajah tidak terbaca pada foto ${id}.jpg`);
-          return new faceapi.LabeledFaceDescriptors(id, [det.descriptor]);
+    // Otomatis cek setiap ID di folder Foto (jika belum ada fotonya, dilewati tanpa error)
+    async function loadFotoOtomatis(daftarId) {
+      const hasil = await Promise.all(
+        daftarId.map(async (id) => {
+          try {
+            const cekFile = await fetch(`./Foto/${id}.jpg`);
+            if (!cekFile.ok) return null;
+
+            const img = await faceapi.fetchImage(`./Foto/${id}.jpg`);
+            const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
+            if (!det) return null;
+
+            return new faceapi.LabeledFaceDescriptors(id, [det.descriptor]);
+          } catch (e) {
+            return null;
+          }
         })
       );
+      return hasil.filter(item => item !== null);
     }
 
     // PENGATUR ANTI-BENTROK (DIPAKAI BERSAMA OLEH WAJAH & KARTU)
@@ -234,7 +257,7 @@
         sedangMemproses = false;
         inputKartu.disabled = false;
         inputKartu.focus();
-        aiStatus.innerText = '✅ Mode Hybrid Aktif: Hadapkan Wajah atau Scan Kartu';
+        aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
       }, 3000);
     }
 
