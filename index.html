@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistem Kehadiran Wajah - SMAN 8 Samarinda</title>
+  <title>Sistem Kehadiran Hybrid - SMAN 8 Samarinda</title>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800;900&display=swap" rel="stylesheet">
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <style>
@@ -12,7 +12,7 @@
     .glow-1 { position: absolute; top: -15%; left: -10%; width: 50vw; height: 50vw; background: radial-gradient(circle, rgba(37,99,235,0.15) 0%, transparent 70%); border-radius: 50%; z-index: 0; }
     .glow-2 { position: absolute; bottom: -20%; right: -10%; width: 60vw; height: 60vw; background: radial-gradient(circle, rgba(251,191,36,0.1) 0%, transparent 70%); border-radius: 50%; z-index: 0; }
 
-    .glass-container { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 95vw; height: 95vh; max-width: 1200px; padding: 25px; box-sizing: border-box; }
+    .glass-container { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 95vw; height: 95vh; max-width: 1200px; padding: 20px; box-sizing: border-box; }
     .top-controls { position: absolute; top: 15px; left: 15px; display: flex; gap: 10px; z-index: 5; }
     .btn { backdrop-filter: blur(10px); padding: 10px 18px; border-radius: 12px; cursor: pointer; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 13px; transition: all 0.3s; }
     .btn-late { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; }
@@ -22,29 +22,34 @@
     .btn-fullscreen { position: absolute; top: 15px; right: 15px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; z-index: 5; }
     .btn-fullscreen:hover { background: var(--primary); color: #0f172a; }
 
-    .header { text-align: center; margin-top: 25px; margin-bottom: 15px; }
-    .logo { width: 85px; height: auto; filter: drop-shadow(0 8px 12px rgba(0,0,0,0.5)); }
-    .school-name { font-size: 28px; font-weight: 900; margin: 5px 0 0; letter-spacing: 2px; background: linear-gradient(to right, #fff, #cbd5e1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .clock-bar { display: inline-flex; align-items: center; gap: 15px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); padding: 8px 25px; border-radius: 50px; margin-top: 8px; }
-    #time { font-size: 24px; font-weight: 800; color: var(--primary); font-family: 'Courier New', monospace; letter-spacing: 2px; }
+    .header { text-align: center; margin-top: 15px; margin-bottom: 12px; }
+    .logo { width: 75px; height: auto; filter: drop-shadow(0 8px 12px rgba(0,0,0,0.5)); }
+    .school-name { font-size: 26px; font-weight: 900; margin: 4px 0 0; letter-spacing: 2px; background: linear-gradient(to right, #fff, #cbd5e1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .clock-bar { display: inline-flex; align-items: center; gap: 15px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); padding: 6px 22px; border-radius: 50px; margin-top: 6px; }
+    #time { font-size: 22px; font-weight: 800; color: var(--primary); font-family: 'Courier New', monospace; letter-spacing: 2px; }
     #date { font-size: 13px; color: #cbd5e1; font-weight: 600; }
 
-    .camera-wrapper { position: relative; width: 460px; max-width: 90vw; height: 340px; border-radius: 24px; overflow: hidden; border: 3px solid rgba(251,191,36,0.6); box-shadow: 0 20px 50px rgba(0,0,0,0.5); background: #020617; display: flex; justify-content: center; align-items: center; }
+    .camera-wrapper { position: relative; width: 420px; max-width: 88vw; height: 290px; border-radius: 22px; overflow: hidden; border: 3px solid rgba(251,191,36,0.6); box-shadow: 0 20px 50px rgba(0,0,0,0.5); background: #020617; display: flex; justify-content: center; align-items: center; }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-    canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1); }
-    #ai-status { margin-top: 12px; font-size: 14px; font-weight: 600; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 8px 20px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.1); }
+    #ai-status { margin-top: 10px; font-size: 13px; font-weight: 600; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 6px 18px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.1); }
 
-    #status { width: 70%; max-width: 750px; min-height: 125px; border-radius: 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 18px; box-sizing: border-box; opacity: 0; transform: translateY(40px) scale(0.9); transition: all 0.45s cubic-bezier(0.175,0.885,0.32,1.275); position: fixed; bottom: 60px; pointer-events: none; z-index: 20; }
+    /* KOTAK INPUT BARCODE / RFID / MANUAL */
+    .input-group { width: 100%; display: flex; justify-content: center; margin-top: 12px; }
+    #idKartu { width: 420px; max-width: 88vw; padding: 12px 24px; font-size: 18px; text-align: center; border-radius: 50px; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.2); color: white; font-family: 'Poppins', sans-serif; font-weight: 600; outline: none; transition: all 0.3s; }
+    #idKartu:focus { border-color: var(--primary); background: rgba(255,255,255,0.12); box-shadow: 0 0 20px rgba(251,191,36,0.25); }
+    #idKartu::placeholder { color: rgba(255,255,255,0.45); font-size: 15px; font-weight: 400; }
+
+    #status { width: 70%; max-width: 750px; min-height: 120px; border-radius: 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 18px; box-sizing: border-box; opacity: 0; transform: translateY(40px) scale(0.9); transition: all 0.45s cubic-bezier(0.175,0.885,0.32,1.275); position: fixed; bottom: 55px; pointer-events: none; z-index: 20; }
     #status.show { opacity: 1; transform: translateY(0) scale(1); }
     .success-masuk { background: linear-gradient(135deg, rgba(22,163,74,0.92), rgba(21,128,61,0.98)); border: 2px solid #4ade80; box-shadow: 0 20px 50px rgba(22,163,74,0.45); }
     .success-terlambat { background: linear-gradient(135deg, rgba(234,88,12,0.92), rgba(194,65,12,0.98)); border: 2px solid #fdba74; box-shadow: 0 20px 50px rgba(234,88,12,0.45); }
     .warning { background: linear-gradient(135deg, rgba(234,179,8,0.92), rgba(202,138,4,0.98)); border: 2px solid #fde047; }
     .error { background: linear-gradient(135deg, rgba(220,38,38,0.92), rgba(185,28,28,0.98)); border: 2px solid #fca5a5; }
-    .label { font-size: 16px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
-    .nama { font-size: 36px; font-weight: 900; line-height: 1.15; margin: 5px 0; }
-    .kelas { background: rgba(0,0,0,0.3); padding: 4px 20px; border-radius: 30px; font-size: 18px; font-weight: 800; color: var(--primary); }
+    .label { font-size: 15px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+    .nama { font-size: 34px; font-weight: 900; line-height: 1.15; margin: 5px 0; }
+    .kelas { background: rgba(0,0,0,0.3); padding: 4px 20px; border-radius: 30px; font-size: 17px; font-weight: 800; color: var(--primary); }
 
-    .footer { position: absolute; bottom: 12px; width: 100%; text-align: center; font-size: 12px; color: rgba(255,255,255,0.4); }
+    .footer { position: absolute; bottom: 10px; width: 100%; text-align: center; font-size: 12px; color: rgba(255,255,255,0.4); }
     .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.75); backdrop-filter: blur(10px); display: flex; justify-content: center; align-items: center; z-index: 100; opacity: 0; pointer-events: none; transition: all 0.3s; }
     .modal-overlay.active { opacity: 1; pointer-events: auto; }
     .modal-content { background: rgba(15,23,42,0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 24px; padding: 28px; width: 90%; max-width: 600px; max-height: 80vh; display: flex; flex-direction: column; }
@@ -76,6 +81,11 @@
       <video id="video" autoplay muted playsinline></video>
     </div>
     <div id="ai-status">⏳ Memuat sistem pengenal wajah...</div>
+
+    <!-- INPUT OTOMATIS UNTUK SCANNER BARCODE/RFID & KETIK MANUAL -->
+    <div class="input-group">
+      <input type="text" id="idKartu" autofocus placeholder="SCAN KARTU / KETIK ID MANUAL..." autocomplete="off">
+    </div>
   </div>
 
   <div id="status"></div>
@@ -99,15 +109,17 @@
   <audio id="soundError" src="https://assets.mixkit.co/active_storage/sfx/2954/2954-preview.mp3" preload="auto"></audio>
 
   <script>
-    // 1. LINK APPS SCRIPT BAPAK (SUDAH TERPASANG)
+    // 1. LINK APPS SCRIPT
     const API_URL = 'https://script.google.com/macros/s/AKfycbzAP01ilSTEYRT5WNFbP7D4YSnnLY12iSRWCFIvsWur-UqeKPiCFLWuIGiRTw3c84Iv/exec';
 
-    // 2. DAFTAR ID FOTO DI DALAM FOLDER "foto" (SESUAIKAN DENGAN FOTO YANG DIUPLOAD)
+    // 2. DAFTAR ID FOTO DI FOLDER "Foto" (SESUAIKAN DENGAN FOTO YANG ADA DI GITHUB)
     const DAFTAR_WAJAH = ['OSIS041'];
 
     const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
     const video = document.getElementById('video');
     const aiStatus = document.getElementById('ai-status');
+    const inputKartu = document.getElementById('idKartu');
+
     let sedangMemproses = false;
     let terakhirScan = {};
 
@@ -121,11 +133,32 @@
     function toggleFullScreen() {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
       else document.exitFullscreen();
+      inputKartu.focus();
     }
 
+    // Jaga agar kotak scanner selalu fokus saat pop-up tertutup
+    setInterval(() => {
+      const lateOpen = document.getElementById('lateModal').classList.contains('active');
+      const heroOpen = document.getElementById('heroModal').classList.contains('active');
+      if (!lateOpen && !heroOpen && !sedangMemproses) {
+        inputKartu.focus();
+      }
+    }, 1500);
+
+    // PINTU 1: INPUT DARI SCANNER BARCODE/RFID ATAU KETIK MANUAL
+    inputKartu.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        const id = inputKartu.value.trim();
+        inputKartu.value = '';
+        if (!id) return;
+        prosesMasuk(id, 'Kartu');
+      }
+    });
+
+    // PINTU 2: INPUT DARI KAMERA WAJAH
     async function mulaiSistemWajah() {
       try {
-        aiStatus.innerText = '⏳ Memuat otak AI wajah (tunggu sebentar)...';
+        aiStatus.innerText = '⏳ Memuat otak AI wajah...';
         await Promise.all([
           faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
@@ -141,7 +174,7 @@
         video.srcObject = stream;
 
         video.addEventListener('play', () => {
-          aiStatus.innerText = '✅ Kamera Siap! Silakan hadapkan wajah ke kamera.';
+          aiStatus.innerText = '✅ Mode Hybrid Aktif: Hadapkan Wajah atau Scan Kartu';
           aiStatus.style.color = '#4ade80';
 
           setInterval(async () => {
@@ -150,19 +183,14 @@
             if (deteksi) {
               const cocok = faceMatcher.findBestMatch(deteksi.descriptor);
               if (cocok.label !== 'unknown') {
-                const id = cocok.label;
-                const sekarang = Date.now();
-                // Jeda 10 detik untuk wajah yang sama agar tidak spam
-                if (terakhirScan[id] && (sekarang - terakhirScan[id] < 10000)) return;
-                terakhirScan[id] = sekarang;
-                kirimAbsen(id);
+                prosesMasuk(cocok.label, 'Wajah');
               }
             }
           }, 800);
         });
       } catch (err) {
-        aiStatus.innerText = '❌ Error: ' + err.message;
-        aiStatus.style.color = '#fca5a5';
+        aiStatus.innerText = '⚠️ Kamera nonaktif (Mode Scan Kartu tetap bisa dipakai)';
+        aiStatus.style.color = '#fde047';
       }
     }
 
@@ -177,9 +205,19 @@
       );
     }
 
-    async function kirimAbsen(id) {
+    // PENGATUR ANTI-BENTROK (DIPAKAI BERSAMA OLEH WAJAH & KARTU)
+    async function prosesMasuk(id, sumber) {
+      if (sedangMemproses) return;
+
+      const sekarang = Date.now();
+      const key = id.toUpperCase();
+      if (terakhirScan[key] && (sekarang - terakhirScan[key] < 10000)) return;
+
+      terakhirScan[key] = sekarang;
       sedangMemproses = true;
-      aiStatus.innerText = `⏳ Wajah dikenali (${id}), mencatat kehadiran...`;
+      inputKartu.disabled = true;
+      aiStatus.innerText = `⏳ Terdeteksi via ${sumber} (${id}), mencatat...`;
+
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
@@ -191,10 +229,13 @@
       } catch (err) {
         tampilkanHasil({ status: 'error', pesan: 'Gagal terhubung ke server sekolah.' });
       }
+
       setTimeout(() => {
         sedangMemproses = false;
-        aiStatus.innerText = '✅ Kamera Siap! Silakan hadapkan wajah ke kamera.';
-      }, 3500);
+        inputKartu.disabled = false;
+        inputKartu.focus();
+        aiStatus.innerText = '✅ Mode Hybrid Aktif: Hadapkan Wajah atau Scan Kartu';
+      }, 3000);
     }
 
     function tampilkanHasil(hasil) {
@@ -222,7 +263,10 @@
       setTimeout(() => { div.className = ''; }, 4000);
     }
 
-    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('active');
+      inputKartu.focus();
+    }
 
     async function openLateModal() {
       document.getElementById('lateModal').classList.add('active');
