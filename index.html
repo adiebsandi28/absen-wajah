@@ -19,6 +19,8 @@
     .btn-late:hover { background: #ef4444; color: white; }
     .btn-hero { background: rgba(251,191,36,0.15); border: 1px solid rgba(251,191,36,0.3); color: #fde047; }
     .btn-hero:hover { background: #fbbf24; color: #0f172a; }
+    .btn-reload { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.35); color: #86efac; }
+    .btn-reload:hover { background: #22c55e; color: #0f172a; }
     .btn-fullscreen { position: absolute; top: 15px; right: 15px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; z-index: 5; }
     .btn-fullscreen:hover { background: var(--primary); color: #0f172a; }
 
@@ -33,7 +35,6 @@
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
     #ai-status { margin-top: 10px; font-size: 13px; font-weight: 600; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 6px 18px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.1); }
 
-    /* KOTAK INPUT BARCODE / RFID / MANUAL */
     .input-group { width: 100%; display: flex; justify-content: center; margin-top: 12px; }
     #idKartu { width: 420px; max-width: 88vw; padding: 12px 24px; font-size: 18px; text-align: center; border-radius: 50px; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.2); color: white; font-family: 'Poppins', sans-serif; font-weight: 600; outline: none; transition: all 0.3s; }
     #idKartu:focus { border-color: var(--primary); background: rgba(255,255,255,0.12); box-shadow: 0 0 20px rgba(251,191,36,0.25); }
@@ -65,6 +66,7 @@
     <div class="top-controls">
       <button class="btn btn-late" onclick="openLateModal()">📋 DATA TERLAMBAT</button>
       <button class="btn btn-hero" onclick="openHeroModal()">🏆 TOP 5 AWAL</button>
+      <button class="btn btn-reload" onclick="muatUlangDatabaseWajah()">🔄 MUAT ULANG FOTO</button>
     </div>
     <button class="btn btn-fullscreen" onclick="toggleFullScreen()">⛶ LAYAR PENUH</button>
 
@@ -82,7 +84,6 @@
     </div>
     <div id="ai-status">⏳ Memuat sistem pengenal wajah...</div>
 
-    <!-- INPUT OTOMATIS UNTUK SCANNER BARCODE/RFID & KETIK MANUAL -->
     <div class="input-group">
       <input type="text" id="idKartu" autofocus placeholder="SCAN KARTU / KETIK ID MANUAL..." autocomplete="off">
     </div>
@@ -118,6 +119,9 @@
     let sedangMemproses = false;
     let terakhirScan = {};
     let jumlahWajahAktif = 0;
+    let modelSiap = false;
+    let faceMatcherAktif = null;
+    let loopDeteksiDimulai = false;
 
     function updateClock() {
       const now = new Date();
@@ -132,7 +136,6 @@
       inputKartu.focus();
     }
 
-    // Jaga agar kotak scanner selalu fokus saat pop-up tertutup
     setInterval(() => {
       const lateOpen = document.getElementById('lateModal').classList.contains('active');
       const heroOpen = document.getElementById('heroModal').classList.contains('active');
@@ -141,7 +144,6 @@
       }
     }, 1500);
 
-    // PINTU 1: INPUT DARI SCANNER BARCODE/RFID ATAU KETIK MANUAL
     inputKartu.addEventListener('keypress', (e) => {
       if (e.key === 'Enter') {
         const id = inputKartu.value.trim();
@@ -151,9 +153,99 @@
       }
     });
 
-    // PINTU 2: INPUT DARI KAMERA WAJAH
+    async function ambilGambarDariJalurTersedia(id, versi) {
+      const kandidatUrl = [
+        `./${id}.jpg?v=${versi}`,
+        `./Foto/${id}.jpg?v=${versi}`,
+        `./${id}.JPG?v=${versi}`,
+        `./Foto/${id}.JPG?v=${versi}`
+      ];
+
+      for (const url of kandidatUrl) {
+        try {
+          return await faceapi.fetchImage(url);
+        } catch (_) {
+          // Coba kandidat jalur berikutnya
+        }
+      }
+      return null;
+    }
+
+    async function loadFotoOtomatis(daftarId) {
+      const hasil = [];
+      const versi = Date.now();
+
+      for (let i = 0; i < daftarId.length; i++) {
+        const id = String(daftarId[i] || '').trim();
+        if (!id) continue;
+
+        aiStatus.innerText = `⏳ Mempelajari wajah (${i + 1}/${daftarId.length}) - ID ${id}...`;
+        try {
+          const img = await ambilGambarDariJalurTersedia(id, versi);
+          if (!img) {
+            console.warn(`File foto untuk ID ${id} tidak ditemukan di root maupun folder Foto.`);
+            continue;
+          }
+
+          const det = await faceapi
+            .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+
+          if (det) {
+            hasil.push(new faceapi.LabeledFaceDescriptors(id, [det.descriptor]));
+          } else {
+            console.warn(`Wajah tidak terdeteksi di foto ID ${id}`);
+          }
+        } catch (e) {
+          console.warn(`Gagal memproses foto ID ${id}:`, e);
+        }
+      }
+      return hasil;
+    }
+
+    async function muatUlangDatabaseWajah() {
+      if (!modelSiap) return;
+      try {
+        aiStatus.style.color = '#94a3b8';
+        aiStatus.innerText = '⏳ Mengambil daftar ID dari Google Sheets...';
+        const resIds = await fetch(`${API_URL}?action=list&t=${Date.now()}`);
+        const daftarId = await resIds.json();
+
+        const labeledDescriptors = await loadFotoOtomatis(daftarId);
+        jumlahWajahAktif = labeledDescriptors.length;
+
+        if (jumlahWajahAktif === 0) {
+          faceMatcherAktif = null;
+          aiStatus.innerText = '⚠️ 0 Wajah terbaca (pastikan nama file ID.jpg sesuai Kolom A DataSiswa)';
+          aiStatus.style.color = '#fde047';
+          return;
+        }
+
+        faceMatcherAktif = new faceapi.FaceMatcher(labeledDescriptors, 0.58);
+        aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
+        aiStatus.style.color = '#4ade80';
+
+        if (!loopDeteksiDimulai) {
+          loopDeteksiDimulai = true;
+          setInterval(async () => {
+            if (sedangMemproses || !faceMatcherAktif || video.paused || video.ended) return;
+            const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+            if (deteksi) {
+              const cocok = faceMatcherAktif.findBestMatch(deteksi.descriptor);
+              if (cocok.label !== 'unknown') {
+                prosesMasuk(cocok.label, 'Wajah');
+              }
+            }
+          }, 800);
+        }
+      } catch (err) {
+        aiStatus.innerText = '⚠️ Gagal sinkron Sheets: ' + err.message;
+        aiStatus.style.color = '#fde047';
+      }
+    }
+
     async function mulaiSistemWajah() {
-      // 1. Nyalakan kamera terlebih dahulu agar tidak terblokir error jaringan
       try {
         aiStatus.innerText = '📷 Menyalakan kamera laptop...';
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -164,7 +256,6 @@
         return;
       }
 
-      // 2. Muat AI dan sinkronkan daftar siswa dari Google Sheets
       try {
         aiStatus.innerText = '⏳ Memuat otak AI wajah...';
         await Promise.all([
@@ -172,68 +263,14 @@
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
-
-        aiStatus.innerText = '⏳ Mengambil daftar ID dari Google Sheets...';
-        const resIds = await fetch(`${API_URL}?action=list`);
-        const daftarId = await resIds.json();
-
-        aiStatus.innerText = '⏳ Menyinkronkan foto di folder Foto...';
-        const labeledDescriptors = await loadFotoOtomatis(daftarId);
-        jumlahWajahAktif = labeledDescriptors.length;
-
-        if (jumlahWajahAktif === 0) {
-          aiStatus.innerText = '⚠️ Foto wajah belum terbaca (cek nama ID.jpg di folder Foto)';
-          aiStatus.style.color = '#fde047';
-          return;
-        }
-
-        const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
-        aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
-        aiStatus.style.color = '#4ade80';
-
-        setInterval(async () => {
-          if (sedangMemproses || video.paused || video.ended) return;
-          const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
-          if (deteksi) {
-            const cocok = faceMatcher.findBestMatch(deteksi.descriptor);
-            if (cocok.label !== 'unknown') {
-              prosesMasuk(cocok.label, 'Wajah');
-            }
-          }
-        }, 800);
+        modelSiap = true;
+        await muatUlangDatabaseWajah();
       } catch (err) {
-        aiStatus.innerText = '⚠️ Gagal sinkron Sheets (pastikan Kode.gs sudah Deploy Versi Baru): ' + err.message;
+        aiStatus.innerText = '⚠️ Gagal memuat model AI: ' + err.message;
         aiStatus.style.color = '#fde047';
       }
     }
 
-    // Muat foto satu per satu secara berurutan agar browser tidak berat
-    async function loadFotoOtomatis(daftarId) {
-      const hasil = [];
-      for (let i = 0; i < daftarId.length; i++) {
-        const id = daftarId[i];
-        aiStatus.innerText = `⏳ Mempelajari wajah (${i + 1}/${daftarId.length}) - ID ${id}...`;
-        try {
-          const urlFoto = `./Foto/${id}.jpg?v=${Date.now()}`;
-          const img = await faceapi.fetchImage(urlFoto);
-          const det = await faceapi
-            .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 }))
-            .withFaceLandmarks()
-            .withFaceDescriptor();
-
-          if (det) {
-            hasil.push(new faceapi.LabeledFaceDescriptors(id, [det.descriptor]));
-          } else {
-            console.warn(`Wajah tidak terdeteksi di foto ${id}.jpg`);
-          }
-        } catch (e) {
-          console.warn(`Gagal memuat ./Foto/${id}.jpg:`, e);
-        }
-      }
-      return hasil;
-    }
-
-    // PENGATUR ANTI-BENTROK (DIPAKAI BERSAMA OLEH WAJAH & KARTU)
     async function prosesMasuk(id, sumber) {
       if (sedangMemproses) return;
 
