@@ -169,7 +169,7 @@
     async function loadFotoWajah() {
       return Promise.all(
         DAFTAR_WAJAH.map(async (id) => {
-          const img = await faceapi.fetchImage(`./foto/${id}.jpg`);
+          const img = await faceapi.fetchImage(`./Foto/${id}.jpg`);
           const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
           if (!det) throw new Error(`Wajah tidak terbaca pada foto ${id}.jpg`);
           return new faceapi.LabeledFaceDescriptors(id, [det.descriptor]);
