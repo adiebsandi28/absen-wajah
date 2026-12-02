@@ -113,6 +113,9 @@
     const API_URL = 'https://script.google.com/macros/s/AKfycbzAP01ilSTEYRT5WNFbP7D4YSnnLY12iSRWCFIvsWur-UqeKPiCFLWuIGiRTw3c84Iv/exec';
     const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
     const CACHE_KEY = 'sman8_face_cache_v1';
+    const BATAS_KEMIRIPAN = 0.44;
+    const SYARAT_COCOK_BERTURUT = 2;
+
     const video = document.getElementById('video');
     const aiStatus = document.getElementById('ai-status');
     const inputKartu = document.getElementById('idKartu');
@@ -123,6 +126,8 @@
     let modelSiap = false;
     let faceMatcherAktif = null;
     let loopDeteksiDimulai = false;
+    let kandidatWajahTerakhir = null;
+    let jumlahCocokBeruntun = 0;
 
     function updateClock() {
       const now = new Date();
@@ -233,12 +238,14 @@
       if (!modelSiap) return;
       try {
         aiStatus.style.color = '#94a3b8';
+        kandidatWajahTerakhir = null;
+        jumlahCocokBeruntun = 0;
         let cacheMap = paksaScanUlang ? {} : bacaCacheWajah();
 
         if (!paksaScanUlang && Object.keys(cacheMap).length > 0) {
           const labeledDariCache = bangunLabeledDescriptors(cacheMap);
           jumlahWajahAktif = labeledDariCache.length;
-          faceMatcherAktif = new faceapi.FaceMatcher(labeledDariCache, 0.58);
+          faceMatcherAktif = new faceapi.FaceMatcher(labeledDariCache, BATAS_KEMIRIPAN);
           aiStatus.innerText = `✅ Siap Instan (${jumlahWajahAktif} Wajah Tersimpan) | Hadapkan Wajah / Scan Kartu`;
           aiStatus.style.color = '#4ade80';
           aktifkanLoopDeteksi();
@@ -260,7 +267,7 @@
           return;
         }
 
-        faceMatcherAktif = new faceapi.FaceMatcher(labeledDescriptors, 0.58);
+        faceMatcherAktif = new faceapi.FaceMatcher(labeledDescriptors, BATAS_KEMIRIPAN);
         aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
         aiStatus.style.color = '#4ade80';
         aktifkanLoopDeteksi();
@@ -278,9 +285,26 @@
         const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
         if (deteksi) {
           const cocok = faceMatcherAktif.findBestMatch(deteksi.descriptor);
-          if (cocok.label !== 'unknown') {
-            prosesMasuk(cocok.label, 'Wajah');
+          if (cocok.label !== 'unknown' && cocok.distance <= BATAS_KEMIRIPAN) {
+            if (kandidatWajahTerakhir === cocok.label) {
+              jumlahCocokBeruntun++;
+            } else {
+              kandidatWajahTerakhir = cocok.label;
+              jumlahCocokBeruntun = 1;
+            }
+
+            if (jumlahCocokBeruntun >= SYARAT_COCOK_BERTURUT) {
+              jumlahCocokBeruntun = 0;
+              kandidatWajahTerakhir = null;
+              prosesMasuk(cocok.label, 'Wajah');
+            }
+          } else {
+            kandidatWajahTerakhir = null;
+            jumlahCocokBeruntun = 0;
           }
+        } else {
+          kandidatWajahTerakhir = null;
+          jumlahCocokBeruntun = 0;
         }
       }, 800);
     }
