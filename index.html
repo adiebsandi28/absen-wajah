@@ -33,6 +33,7 @@
 
     .camera-wrapper { position: relative; width: 420px; max-width: 88vw; height: 290px; border-radius: 22px; overflow: hidden; border: 3px solid rgba(251,191,36,0.6); box-shadow: 0 20px 50px rgba(0,0,0,0.5); background: #020617; display: flex; justify-content: center; align-items: center; }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
     #ai-status { margin-top: 10px; font-size: 13px; font-weight: 600; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 6px 18px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.1); }
 
     .input-group { width: 100%; display: flex; justify-content: center; margin-top: 12px; }
@@ -81,6 +82,7 @@
 
     <div class="camera-wrapper">
       <video id="video" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
     </div>
     <div id="ai-status">⏳ Memuat sistem pengenal wajah...</div>
 
@@ -117,6 +119,8 @@
     const SYARAT_COCOK_BERTURUT = 3;
 
     const video = document.getElementById('video');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
     const aiStatus = document.getElementById('ai-status');
     const inputKartu = document.getElementById('idKartu');
 
@@ -158,6 +162,51 @@
         prosesMasuk(id, 'Kartu');
       }
     });
+
+    function bersihkanOverlay() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function gambarKotakWajah(box, teksLabel, warnaHex) {
+      if (!box || !video.videoWidth || !video.videoHeight) return;
+
+      const cw = canvas.width = canvas.clientWidth;
+      const ch = canvas.height = canvas.clientHeight;
+      ctx.clearRect(0, 0, cw, ch);
+
+      const scaleX = cw / video.videoWidth;
+      const scaleY = ch / video.videoHeight;
+
+      const xNormal = box.x * scaleX;
+      const y = box.y * scaleY;
+      const w = box.width * scaleX;
+      const h = box.height * scaleY;
+
+      // Video dicerminkan secara horizontal (scaleX(-1)), jadi koordinat X dibalik
+      const xMirrored = cw - (xNormal + w);
+
+      ctx.save();
+      ctx.strokeStyle = warnaHex;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(xMirrored, y, w, h, 10);
+      ctx.stroke();
+
+      ctx.font = 'bold 13px Poppins, sans-serif';
+      const paddingX = 8;
+      const labelW = ctx.measureText(teksLabel).width + paddingX * 2;
+      const labelH = 24;
+      const labelY = y >= labelH + 6 ? y - labelH - 4 : y + h + 4;
+
+      ctx.fillStyle = warnaHex;
+      ctx.beginPath();
+      ctx.roundRect(xMirrored, labelY, labelW, labelH, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(teksLabel, xMirrored + paddingX, labelY + 16);
+      ctx.restore();
+    }
 
     function bacaCacheWajah() {
       try {
@@ -281,7 +330,11 @@
       if (loopDeteksiDimulai) return;
       loopDeteksiDimulai = true;
       setInterval(async () => {
-        if (sedangMemproses || !faceMatcherAktif || video.paused || video.ended) return;
+        if (sedangMemproses || !faceMatcherAktif || video.paused || video.ended) {
+          bersihkanOverlay();
+          return;
+        }
+
         const deteksi = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
         if (deteksi) {
           const cocok = faceMatcherAktif.findBestMatch(deteksi.descriptor);
@@ -293,20 +346,37 @@
               jumlahCocokBeruntun = 1;
             }
 
+            gambarKotakWajah(
+              deteksi.detection.box,
+              `ID ${cocok.label} (${jumlahCocokBeruntun}/${SYARAT_COCOK_BERTURUT})`,
+              '#22c55e'
+            );
+            aiStatus.style.color = '#4ade80';
+            aiStatus.innerText = `🔍 Memverifikasi ID ${cocok.label} (${jumlahCocokBeruntun}/${SYARAT_COCOK_BERTURUT})...`;
+
             if (jumlahCocokBeruntun >= SYARAT_COCOK_BERTURUT) {
               jumlahCocokBeruntun = 0;
               kandidatWajahTerakhir = null;
+              bersihkanOverlay();
               prosesMasuk(cocok.label, 'Wajah');
             }
           } else {
             kandidatWajahTerakhir = null;
             jumlahCocokBeruntun = 0;
+            gambarKotakWajah(deteksi.detection.box, 'TIDAK TERDETEKSI', '#ef4444');
+            aiStatus.style.color = '#fca5a5';
+            aiStatus.innerText = '❌ Wajah tidak terdeteksi / tidak terdaftar di database';
           }
         } else {
           kandidatWajahTerakhir = null;
           jumlahCocokBeruntun = 0;
+          bersihkanOverlay();
+          if (!sedangMemproses && jumlahWajahAktif > 0) {
+            aiStatus.style.color = '#4ade80';
+            aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
+          }
         }
-      }, 800);
+      }, 600);
     }
 
     async function mulaiSistemWajah() {
@@ -345,6 +415,7 @@
       terakhirScan[key] = sekarang;
       sedangMemproses = true;
       inputKartu.disabled = true;
+      aiStatus.style.color = '#fde047';
       aiStatus.innerText = `⏳ Terdeteksi via ${sumber} (${id}), mencatat...`;
 
       try {
@@ -363,6 +434,7 @@
         sedangMemproses = false;
         inputKartu.disabled = false;
         inputKartu.focus();
+        aiStatus.style.color = '#4ade80';
         aiStatus.innerText = `✅ Hybrid Aktif (${jumlahWajahAktif} Wajah) | Hadapkan Wajah / Scan Kartu`;
       }, 3000);
     }
